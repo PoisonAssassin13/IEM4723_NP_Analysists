@@ -1,19 +1,27 @@
 import pymysql
 import csv
+import pandas as pd
 
 from tools import get_mysql, already_seeded
 
-conn = get_mysql()
-cursor = conn.cursor()
-
 def run(input, params = None):
+    conn = get_mysql()
+    cursor = conn.cursor()
+
     for statement in input.strip().split(";"):
         if statement.strip():
             cursor.execute(statement)
     conn.commit()
+
+    cursor.close()
+    conn.close()
+
     print("Statement has been executed")
 
 def insert_csv(table, path):
+    conn = get_mysql()
+    cursor = conn.cursor()
+
     with open(path, newline='') as f:
         reader = csv.DictReader(f)
         rows = list(reader)
@@ -26,7 +34,28 @@ def insert_csv(table, path):
 
     conn.commit()
 
+    cursor.close()
+    conn.close()
+
     print(f"Loaded {len(rows)} into {table}.")
+
+def insert_tables(table, input):
+    columns = input.columns.tolist()
+
+    conn = get_mysql()
+    cursor = conn.cursor()
+
+    statement = f"""INSERT INTO {table} ({', '.join(columns)})
+    VALUES ({', '.join(['%s'] * len(columns))});"""
+
+    for index, row in input.iterrows():
+        cursor.execute(statement, tuple(row.values.tolist()))
+
+    conn.commit()
+
+    cursor.close()
+    conn.close()
+
 
 #Table strings
 ct_parks = """
@@ -115,11 +144,111 @@ if not already_seeded():
     run(ct_spending_profiles)
     run(ct_trip_characteristics)
 
-    insert_csv("parks", "parks.csv")
-    insert_csv("visitor_use_stats", "visitor_use_stats.csv")
-    insert_csv("segment_shares_monthly", "segment_shares_monthly.csv")
-    insert_csv("spending_profiles", "spending_profiles.csv")
-    insert_csv("trip_characteristics", "trip_characteristics.csv")
+    #Grab the relevant filtered CSVs or XLSC
+    MS_Data = pd.read_csv("Main_State_Data_NP_2024.csv")
+    SSM_Data = pd.read_csv("segment_shares_monthly_NP.csv")
+    SP_Data = pd.read_csv("spending_profiles_NP.csv")
+    TC_Data = pd.read_csv("trip_characteristics_NP.csv")
+    NP_Entries_Data = pd.read_excel("NP_entries.xlsx")
+
+    #
+    #CREATE FORMATED parks DF
+    #
+    park_codes_list = list(MS_Data['UnitCode'].unique())
+
+    parks = []
+    for park in park_codes_list:
+        parks.append([park, NP_Entries_Data.at[NP_Entries_Data.index[(NP_Entries_Data['Park Code'] == park)][0], 'Name'], MS_Data.at[MS_Data.index[(MS_Data['UnitCode'] == park) & (MS_Data['Month'] == 1) & (MS_Data['Statistic'] == 'TV')][0], 'StateID']])
+    parks = pd.DataFrame(parks, columns=['park_code', 'park_name', 'state_id'])
+
+    #
+    #CREATE FORMATED visitor_use_stats DF
+    #
+    stats_list = ['BC', 'CCG', 'CL', 'MISC', 'NROS', 'TH', 'TNRV', 'TNRVH', 'TOS', 'TRV', 'TRVH', 'TRVS', 'TT', 'TTRV', 'TV']
+
+    visitor_use_stats = []
+    for park in park_codes_list:
+        for month in range(1, 13):
+            vus_temp = [park, month]
+            for stat in stats_list:
+                try:
+                    vus_temp.append(MS_Data.at[MS_Data.index[(MS_Data['UnitCode'] == park) & (MS_Data['Month'] == month) & (MS_Data['Statistic'] == stat)][0], 'Value'])
+                except:
+                    vus_temp.append(0)
+            visitor_use_stats.append(vus_temp)
+
+    visitor_use_stats = pd.DataFrame(visitor_use_stats, columns=['park_code', 'month'] + stats_list)
+
+    #
+    #CREATE FORMATED segment_shares_monthly DF
+    #
+    segment_shares_monthly = SSM_Data.drop(columns=['year'])
+
+    #
+    #CREATE FORMATED spending_profiles DF
+    #
+    profile_filter = []
+
+    for park in park_codes_list:
+        sp_temp = SP_Data.loc[SP_Data['park_code'] == park]
+        profiles = list(sp_temp['profile_name'].unique())
+        profile_filter.append(profiles[0])
+
+    spending_profiles = SP_Data.loc[SP_Data['profile_name'].isin(profile_filter)]
+    spending_profiles = spending_profiles.drop(columns=['profile_name', 'year', 'months'])
+
+    #
+    #CREATE FORMATED trip_characteristics DF
+    #
+    segments_list = list(TC_Data['segment'].unique())
+    variables_list = list(TC_Data['variable'].unique())
+
+    trip_characteristics = []
+    for park in park_codes_list:
+        for segment in segments_list:
+            tc_temp = [park, segment]
+            for variable in variables_list:
+                if variable == 'length_of_stay':
+                    try:
+                        tc_temp.append(TC_Data.at[TC_Data.index[(TC_Data['park_code'] == park) & (TC_Data['segment'] == segment) & (TC_Data['variable'] == variable) & (TC_Data['category'] == 'attributable')][0], 'value'])
+                    except:
+                        tc_temp.append(0)
+                    
+                    try:
+                        tc_temp.append(TC_Data.at[TC_Data.index[(TC_Data['park_code'] == park) & (TC_Data['segment'] == segment) & (TC_Data['variable'] == variable) & (TC_Data['category'] == 'local_area')][0], 'value'])
+                    except:
+                        tc_temp.append(0)
+
+                elif variable == 'trip_purpose':
+                    try: 
+                        tc_temp.append(TC_Data.at[TC_Data.index[(TC_Data['park_code'] == park) & (TC_Data['segment'] == segment) & (TC_Data['variable'] == variable) & (TC_Data['category'] == 'equal')][0], 'value'])
+                    except:
+                        tc_temp.append(0)
+                    
+                    try: 
+                        tc_temp.append(TC_Data.at[TC_Data.index[(TC_Data['park_code'] == park) & (TC_Data['segment'] == segment) & (TC_Data['variable'] == variable) & (TC_Data['category'] == 'incidental')][0], 'value'])
+                    except:
+                        tc_temp.append(0)
+                    
+                    try: 
+                        tc_temp.append(TC_Data.at[TC_Data.index[(TC_Data['park_code'] == park) & (TC_Data['segment'] == segment) & (TC_Data['variable'] == variable) & (TC_Data['category'] == 'primary')][0], 'value'])
+                    except:
+                        tc_temp.append(0)
+                else:
+                    try:
+                        tc_temp.append(TC_Data.at[TC_Data.index[(TC_Data['park_code'] == park) & (TC_Data['segment'] == segment) & (TC_Data['variable'] == variable)][0], 'value'])
+                    except:
+                        tc_temp.append(0)
+            trip_characteristics.append(tc_temp)
+    trip_characteristics = pd.DataFrame(trip_characteristics, columns=['park_code', 'segment', 'entry_rate', 'length_of_stay_attributable', 'length_of_stay_local_area', 'party_size', 'percent_nonlocal', 
+                                                                       'trip_purpose_equal', 'trip_purpose_incidental', 'trip_purpose_primary'])
+
+
+    insert_tables("parks", parks)
+    insert_tables("visitor_use_stats", visitor_use_stats)
+    insert_tables("segment_shares_monthly", segment_shares_monthly)
+    insert_tables("spending_profiles", spending_profiles)
+    insert_tables("trip_characteristics", trip_characteristics)
 
 cursor.close()
 conn.close() 

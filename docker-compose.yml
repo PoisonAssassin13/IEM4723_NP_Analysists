@@ -24,29 +24,15 @@ services:
     depends_on:
       - mysql
   
-  jupyter:
-    image: jupyter/datascience-notebook:latest
-    container_name: NP_jupyter-container
-    restart: always
-    ports:
-      - "9002:8888"
-    environment:
-      JUPYTER_ENABLE_LAB: "yes"
-      JUPYTER_TOKEN: "CR&LK"
-    volumes:
-      - ./Working_directory/:/home/jovyan/iem4723/
-    depends_on:
-      - mysql
-    command: >
-      bash -c "pip install --quiet pymysql sqlalchemy &&
-               start-notebook.sh --NotebookApp.token='CR&LK' --NotebookApp.password=''"
-
   streamlit:
-    image:
+    image: connornrice/np-analysis-app
     container_name:
     restart: always
     ports:
-      -":"
+      -"9002:8501"
+    volumes:
+      - ./StreamlitApp_Containerization/:/app
+      - ./Datasets/Filtered:/app/data
     depends_on:
       mysql:
         condition: service_healthy
