@@ -68,8 +68,8 @@ CREATE TABLE parks (
 
 ct_visitor_use_stats = """
 CREATE TABLE visitor_use_stats (
-    park_code CHAR(4) PRIMARY KEY,
-    month INT PRIMARY KEY,
+    park_code CHAR(4),
+    month INT,
     BC INT,
     CCG INT,
     CL INT,
@@ -87,40 +87,43 @@ CREATE TABLE visitor_use_stats (
     TV INT,
     FOREIGN KEY (park_code) REFERENCES parks (park_code)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    PRIMARY KEY (park_code, month)
 );
 """
 
 ct_segment_shares_monthly = """
 CREATE TABLE segment_shares_monthly (
-    park_code CHAR(4) PRIMARY KEY,
-    month INT PRIMARY KEY,
-    segment VARCHAR(20) PRIMARY KEY,
+    park_code CHAR(4),
+    month INT,
+    segment VARCHAR(20),
     segment_split DECIMAL(5,4),
     FOREIGN KEY (park_code) REFERENCES parks (park_code)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    PRIMARY KEY (park_code, month, segment)
 );
 """
 
 ct_spending_profiles = """
 CREATE TABLE spending_profiles (
-    park_code CHAR(4) PRIMARY KEY,
-    segment VARCHAR(20) PRIMARY KEY,
-    spending_category VARCHAR(100) PRIMARY KEY,
+    park_code CHAR(4),
+    segment VARCHAR(20),
+    spending_category VARCHAR(100),
     spending_group VARCHAR(100),
     reporting_group VARCHAR(100),
     spending_pppdn DECIMAL(10,2),
     FOREIGN KEY (park_code) REFERENCES parks (park_code)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    PRIMARY KEY (park_code, segment, spending_category)
 );
 """
 
 ct_trip_characteristics = """
 CREATE TABLE trip_characteristics (
-    park_code CHAR(4) PRIMARY KEY,
-    segment VARCHAR(20) PRIMARY KEY,
+    park_code CHAR(4),
+    segment VARCHAR(20),
     entry_rate DECIMAL(5,2),
     length_of_stay_attributable DECIMAL(5,2),
     length_of_stay_local_area DECIMAL(5,2),
@@ -131,7 +134,8 @@ CREATE TABLE trip_characteristics (
     trip_purpose_primary DECIMAL(12,11),
     FOREIGN KEY (park_code) REFERENCES parks (park_code)
         ON UPDATE RESTRICT
-        ON DELETE RESTRICT
+        ON DELETE RESTRICT,
+    PRIMARY KEY (park_code, segment)
 );
 """
 
@@ -145,11 +149,11 @@ if not already_seeded():
     run(ct_trip_characteristics)
 
     #Grab the relevant filtered CSVs or XLSC
-    MS_Data = pd.read_csv("Main_State_Data_NP_2024.csv")
-    SSM_Data = pd.read_csv("segment_shares_monthly_NP.csv")
-    SP_Data = pd.read_csv("spending_profiles_NP.csv")
-    TC_Data = pd.read_csv("trip_characteristics_NP.csv")
-    NP_Entries_Data = pd.read_excel("NP_entries.xlsx")
+    MS_Data = pd.read_csv("Data/Main_State_Data_NP_2024.csv")
+    SSM_Data = pd.read_csv("Data/segment_shares_monthly_NP.csv")
+    SP_Data = pd.read_csv("Data/spending_profiles_NP.csv")
+    TC_Data = pd.read_csv("Data/trip_characteristics_NP.csv")
+    NP_Entries_Data = pd.read_excel("Data/NP_entries.xlsx")
 
     #
     #CREATE FORMATED parks DF
@@ -183,6 +187,7 @@ if not already_seeded():
     #CREATE FORMATED segment_shares_monthly DF
     #
     segment_shares_monthly = SSM_Data.drop(columns=['year'])
+    segment_shares_monthly = segment_shares_monthly.rename(columns={'segment_split_2024': 'segment_split'})
 
     #
     #CREATE FORMATED spending_profiles DF
@@ -242,13 +247,10 @@ if not already_seeded():
             trip_characteristics.append(tc_temp)
     trip_characteristics = pd.DataFrame(trip_characteristics, columns=['park_code', 'segment', 'entry_rate', 'length_of_stay_attributable', 'length_of_stay_local_area', 'party_size', 'percent_nonlocal', 
                                                                        'trip_purpose_equal', 'trip_purpose_incidental', 'trip_purpose_primary'])
-
+    trip_characteristics = trip_characteristics.fillna(0)
 
     insert_tables("parks", parks)
     insert_tables("visitor_use_stats", visitor_use_stats)
     insert_tables("segment_shares_monthly", segment_shares_monthly)
     insert_tables("spending_profiles", spending_profiles)
     insert_tables("trip_characteristics", trip_characteristics)
-
-cursor.close()
-conn.close() 

@@ -10,6 +10,11 @@ services:
       MYSQL_DATABASE: NP_Analysis
     ports:
       - "9000:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   phpmyadmin:
     image: phpmyadmin:latest
@@ -26,18 +31,14 @@ services:
   
   streamlit:
     image: connornrice/np-analysis-app
-    container_name:
+    container_name: np-streamlit-app
     restart: always
     ports:
-      -"9002:8501"
+      - "9002:8501"
     volumes:
-      - ./StreamlitApp_Containerization/:/app
-      - ./Datasets/Filtered:/app/data
+      - ./Datasets/Filtered:/app/Data
     depends_on:
       mysql:
         condition: service_healthy
-    command: >
-      streamlit run app/app.py
-        --server.port 
-        --server.address 0.0.0.0
-        --server.headless true
+    command: bash -c "streamlit run /app/app.py --server.port=8501 --server.address=0.0.0.0 && 
+                      python3 /app/seed.py"

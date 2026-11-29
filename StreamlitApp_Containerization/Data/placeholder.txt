@@ -1,0 +1,1 @@
+If this is the only file present in the data folder inside of the container, that means that the volume mounting has failed.
