@@ -15,20 +15,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-
-  phpmyadmin:
-    image: phpmyadmin:latest
-    container_name: NP_phpmyadmin-container
-    restart: always
-    environment:
-      PMA_HOST: mysql
-      PMA_USER: root
-      PMA_PASSWORD: CR&LK
-    ports:
-      - "9001:80"
-    depends_on:
-      - mysql
-  
   streamlit:
     image: connornrice/np-analysis-app
     container_name: np-streamlit-app
