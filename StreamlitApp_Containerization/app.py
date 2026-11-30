@@ -262,8 +262,8 @@ with tab_graph:
             parks_present = list(filtered_query_result['park_code'].unique())
             for park in parks_present:
                 temp_filtered_query_result = filtered_query_result.copy()
-                temp_filtered_query_result = temp_filtered_query_result[(filtered_query_result['park_code'] == park)]
-                figure = px.bar(filtered_query_result, x="month", y="segment_split", title=f"Segment Split by Month for Park: {park}", color="segment")
+                temp_filtered_query_result = temp_filtered_query_result[(temp_filtered_query_result['park_code'] == park)]
+                figure = px.bar(temp_filtered_query_result, x="month", y="segment_split", title=f"Segment Split by Month for Park: {park}", color="segment")
                 st.plotly_chart(figure, width='stretch')
                 st.divider()
             
